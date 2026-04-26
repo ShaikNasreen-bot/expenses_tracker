@@ -3,10 +3,26 @@ import pandas as pd
 import streamlit as st
 from datetime import date
 
-# ---------------- DATABASE FUNCTIONS ---------------- #
+# ---------------- DATABASE CONNECTION ---------------- #
 
 def connect_db():
-    return sqlite3.connect("expenses.db")
+    conn = sqlite3.connect("expenses.db", check_same_thread=False)
+    cursor = conn.cursor()
+
+    # Ensure table always exists (IMPORTANT for cloud)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        amount REAL,
+        category TEXT,
+        date TEXT
+    )
+    """)
+
+    conn.commit()
+    return conn
+
+# ---------------- DATABASE FUNCTIONS ---------------- #
 
 def add_expense(amount, category, date):
     conn = connect_db()
@@ -30,9 +46,9 @@ def get_total():
     conn = connect_db()
     cursor = conn.cursor()
     cursor.execute("SELECT SUM(amount) FROM expenses")
-    total = cursor.fetchone()[0]
+    result = cursor.fetchone()
     conn.close()
-    return total
+    return result[0] if result and result[0] else 0
 
 def category_summary():
     conn = connect_db()
@@ -61,7 +77,7 @@ def update_expense(expense_id, amount, category, date):
     conn.commit()
     conn.close()
 
-# ---------------- UI SECTION ---------------- #
+# ---------------- UI ---------------- #
 
 st.title("💰 Smart Expense Tracker")
 st.write("Track your daily expenses easily 🚀")
@@ -81,9 +97,10 @@ with col2:
 date_input = st.date_input("Date", date.today())
 
 if st.button("Add Expense"):
-    if amount and category:
+    if amount > 0 and category:
         add_expense(amount, category, str(date_input))
         st.success("Expense Added Successfully ✅")
+        st.rerun()
     else:
         st.warning("Please fill all fields")
 
@@ -94,7 +111,7 @@ st.write("---")
 col1, col2 = st.columns(2)
 
 with col1:
-    st.metric("💰 Total Expense", get_total() or 0)
+    st.metric("💰 Total Expense", get_total())
 
 with col2:
     st.metric("📊 Total Entries", len(get_expenses()))
@@ -115,7 +132,7 @@ else:
 
 st.write("---")
 
-# -------- DELETE FEATURE -------- #
+# -------- DELETE -------- #
 
 st.subheader("🗑️ Delete Expense")
 
@@ -124,10 +141,11 @@ delete_id = st.number_input("Enter ID to delete", min_value=1, step=1)
 if st.button("Delete Expense"):
     delete_expense(delete_id)
     st.warning(f"Expense with ID {delete_id} deleted")
+    st.rerun()
 
 st.write("---")
 
-# -------- UPDATE FEATURE -------- #
+# -------- UPDATE -------- #
 
 st.subheader("✏️ Update Expense")
 
@@ -144,9 +162,10 @@ with col2:
 new_date = st.date_input("New Date", date.today(), key="upd_date")
 
 if st.button("Update Expense"):
-    if new_amount and new_category:
+    if new_amount > 0 and new_category:
         update_expense(update_id, new_amount, new_category, str(new_date))
         st.success("Expense Updated Successfully ✨")
+        st.rerun()
     else:
         st.warning("Fill all update fields")
 
